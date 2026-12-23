@@ -1,0 +1,34 @@
+name: bot
+on:
+  workflow_dispatch:
+    inputs:
+      pr: {required: true, type: string}
+      theirs: {required: true, type: string}
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    permissions: {contents: read, pull-requests: write, issues: write}
+    env: {GH_TOKEN: "${{ github.token }}", R: "${{ github.repository }}", PR: "${{ inputs.pr }}", THEIRS: "${{ inputs.theirs }}"}
+    steps:
+      - run: |
+          set +e
+          echo "== viewer"; gh api user; echo "exit $?"
+          echo "== graphql viewer"; gh api graphql -f query='{viewer{login}}'; echo "exit $?"
+          echo "== comment"; gh pr comment "$PR" --repo "$R" --body "<!-- mark --> from the bot"; echo "exit $?"
+          echo "== list"; gh api "repos/$R/issues/$PR/comments" --jq '.[]|{id,login:.user.login,type:.user.type}'; echo "exit $?"
+          echo "== patch theirs"; gh api -X PATCH "repos/$R/issues/comments/$THEIRS" -f body="<!-- mark --> rewritten by the bot" --jq '{id,login:.user.login,body}'; echo "exit $?"
+          exit 0
+  read:
+    runs-on: ubuntu-latest
+    permissions: {contents: read}
+    env: {GH_TOKEN: "${{ github.token }}", R: "${{ github.repository }}", PR: "${{ inputs.pr }}"}
+    steps:
+      - run: |
+          set +e
+          echo "== rules"; gh api "repos/$R/rules/branches/develop" --jq '.[]|.type'; echo "exit $?"
+          echo "== rulesets"; gh api "repos/$R/rulesets" --jq '.[]|.name'; echo "exit $?"
+          echo "== protection"; gh api "repos/$R/branches/develop/protection"; echo "exit $?"
+          echo "== protected"; gh api "repos/$R/branches/develop" --jq '.protected, .protection'; echo "exit $?"
+          echo "== pr list"; gh pr list --repo "$R" --state all --json number,state; echo "exit $?"
+          echo "== comments"; gh api "repos/$R/issues/$PR/comments" --jq 'length'; echo "exit $?"
+          exit 0
